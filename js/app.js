@@ -1404,6 +1404,7 @@
     if (N.isNative) refreshNativePerm();
     pushSync().catch(function () {});
     runSync(false);
+    ACC.checkServer().then(function (changed) { if (changed && ui.view === 'more' && !sheet.open) render(); });
     if (params.get('plan') === '1' && state.meta.lastPlanDate !== C.today()) startPlan(false);
     else if (params.get('add') === '1') openQuickAdd();
     if (params.toString()) history.replaceState(null, '', location.pathname);

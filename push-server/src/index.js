@@ -47,7 +47,7 @@ async function handle(req, env) {
   const h = cors(env, req);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: h });
   const url = new URL(req.url);
-  if (req.method === 'GET' && url.pathname === '/') return json({ ok: true, service: 'task-management-push' }, 200, h);
+  if (req.method === 'GET' && url.pathname === '/') return json({ ok: true, service: 'task-management-push', accounts: !!(env.DB && env.BREVO_API_KEY && env.MAIL_FROM) }, 200, h);
   if (req.method !== 'POST') return json({ error: 'not found' }, 404, h);
   const raw = await req.text();
   const big = url.pathname === '/sync';

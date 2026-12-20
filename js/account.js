@@ -12,7 +12,18 @@
   var acc = load();
 
   function server() { return (CFG.pushServer || '').replace(/\/$/, ''); }
-  function available() { return !!server(); }
+  // the account section only appears once the server says email sign-in is set up
+  var LS_F = 'tm.account.ready';
+  var ready = (function () { try { return localStorage.getItem(LS_F) === '1'; } catch (e) { return false; } })();
+  function available() { return !!server() && (ready || !!acc); }
+  function checkServer() {
+    if (!server()) return Promise.resolve(false);
+    return fetch(server() + '/').then(function (r) { return r.json(); }).then(function (j) {
+      var was = ready; ready = !!j.accounts;
+      try { localStorage.setItem(LS_F, ready ? '1' : '0'); } catch (e) { /* ignore */ }
+      return ready !== was;
+    }).catch(function () { return false; });
+  }
   function hash(str) {
     var h = 5381;
     for (var i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
@@ -104,7 +115,7 @@
   }
 
   self.Account = {
-    available: available,
+    available: available, checkServer: checkServer,
     signedIn: function () { return !!acc; },
     email: function () { return acc ? acc.email : ''; },
     lastSync: function () { return acc ? acc.lastSync : 0; },
