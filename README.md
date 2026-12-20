@@ -18,6 +18,14 @@ Installable web app (PWA) for daily, weekly and monthly tasks with the Eisenhowe
 - گزارش هفتگی، پشتیبان‌گیری و بازگردانی، حالت تیره
 - کار آفلاین؛ داده‌ها فقط روی گوشی ذخیره می‌شوند
 
+## اپ اندروید (APK)
+
+آخرین نسخه: [olaviat.apk](https://github.com/sjdazizi/Workflow-management-/releases/latest/download/olaviat.apk). روی گوشی اندروید دانلود و باز کنید و اجازه‌ی نصب از این منبع رو بدید.
+
+- هر push روی `main` که اپ رو تغییر بده، از طریق `.github/workflows/android.yml` یه APK تازه می‌سازه و تو Releases منتشر می‌کنه.
+- یادآورها روی خود گوشی زمان‌بندی می‌شن (بدون سرور)، و تشخیص گفتار هم مال خود گوشیه.
+- امضای ثابت (اختیاری): secrets به اسم `ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS` و `ANDROID_KEY_PASSWORD`.
+
 ## اجرا
 فایل‌ها کاملاً استاتیک‌اند و روی GitHub Pages اجرا می‌شوند (Settings ← Pages ← Branch: `main` / root).
 
