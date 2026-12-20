@@ -1,0 +1,30 @@
+name: iOS build check
+
+# Compiles the iOS app for the simulator (no signing) to catch build errors.
+# Installing on an iPhone is done from Xcode on a Mac — see README.
+on:
+  push:
+    branches: [main]
+    paths: ['android-app/ios/**', 'android-app/package*.json', 'js/native.js', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run sync:ios
+      - name: Build for simulator
+        working-directory: android-app/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -40
+          exit ${PIPESTATUS[0]}
