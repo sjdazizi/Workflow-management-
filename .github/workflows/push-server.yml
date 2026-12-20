@@ -88,8 +88,10 @@ jobs:
         run: |
           url="${{ steps.sub.outputs.url }}"
           sed -i -E "s#pushServer: '[^']*', // PUSH_SERVER_URL#pushServer: '$url', // PUSH_SERVER_URL#" js/config.js
-          if git diff --quiet; then echo "App already uses $url"; exit 0; fi
+          if git diff --quiet -- js/config.js; then echo "App already uses $url"; exit 0; fi
+          # new cache version so installed apps pick up the new config
+          sed -i -E "s/var VERSION = '([^'+]*)(\+[0-9]+)?';/var VERSION = '\1+$(date +%s)';/" sw.js
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Use reminder server $url"
+          git commit -m "Use reminder server $url" -- js/config.js sw.js
           git push
