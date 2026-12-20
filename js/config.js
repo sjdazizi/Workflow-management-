@@ -4,7 +4,7 @@ self.APP_CONFIG = {
   // notification times shown in settings (the real schedule is in .github/workflows/notify.yml)
   schedule: { morning: '8:00', noon: '13:00', evening: '21:00' },
   // daily-reminder server for iPhone/web (Cloudflare Worker); set automatically by .github/workflows/push-server.yml
-  pushServer: '', // PUSH_SERVER_URL
+  pushServer: 'https://task-management-push.sjd-azizi.workers.dev', // PUSH_SERVER_URL
   // latest Android build (GitHub Releases)
   androidApk: 'https://github.com/sjdazizi/Workflow-management-/releases/latest/download/task-management.apk'
 };

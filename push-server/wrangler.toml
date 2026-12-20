@@ -13,4 +13,4 @@ ALLOWED_ORIGINS = "https://sjdazizi.github.io"
 # The KV namespace id is filled in by .github/workflows/push-server.yml at deploy time.
 [[kv_namespaces]]
 binding = "SUBS"
-id = "KV_NAMESPACE_ID"
+id = "6a49b9e2b38845d9b9c4f80e58fff01b"
