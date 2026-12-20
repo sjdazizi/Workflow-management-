@@ -4,7 +4,12 @@
   var D = {
     fa: {
       appName: 'اولویت',
-      // quick add / voice
+      // Android app
+      nativeNotifIntro: 'یادآورها مستقیم روی همین گوشی زمان‌بندی می‌شن (بدون اینترنت و سرور): خلاصه‌ی صبح، ظهر و شب، و یادآور سر ساعت برای هر کاری که ساعت داره.',
+      nativeEnable: '🔔 اجازه‌ی اعلان بده', exactDenied: 'برای اینکه یادآورها دقیقاً سر ساعت بیان، اجازه‌ی «آلارم و یادآور» رو بده.', exactOpen: 'باز کردن تنظیمات',
+      dailySummaries: 'خلاصه‌های روزانه', taskReminders: 'یادآور سر ساعت کارها', tMorning: 'صبح', tNoon: 'ظهر', tEvening: 'شب',
+      testSent: 'اعلان آزمایشی تا چند ثانیه‌ی دیگه میاد', apkTitle: 'اپ اندروید', apkDownload: 'دانلود و نصب اپ اندروید (APK)',
+      apkSub: 'یادآور سر ساعت دقیق و تشخیص گفتار خود گوشی',
       qaTitle: 'افزودن کار', qaPh: 'بگو یا بنویس… مثلاً: «فردا ساعت ۵ عصر برم دکتر، خیلی مهمه. بعدش به علی بگو گزارش رو بفرسته»',
       qaSpeak: 'بزن و صحبت کن', qaListening: 'دارم گوش می‌دم… برای توقف بزن', qaAnalyze: 'تحلیل و دسته‌بندی', qaSpeechLang: 'زبان گفتار',
       qaNoSpeech: 'تشخیص گفتار در این مرورگر در دسترس نیست. از دکمه‌ی میکروفون کیبورد گوشی استفاده کن؛ متن رو اینجا می‌نویسه و اپ خودش دسته‌بندی می‌کنه.',
@@ -136,6 +141,11 @@
 
     en: {
       appName: 'Olaviat',
+      nativeNotifIntro: 'Reminders are scheduled right on this phone (no internet or server needed): morning, midday and evening summaries, plus an on-time reminder for every task that has a time.',
+      nativeEnable: '🔔 Allow notifications', exactDenied: 'To get reminders exactly on time, allow “Alarms & reminders” for this app.', exactOpen: 'Open settings',
+      dailySummaries: 'Daily summaries', taskReminders: 'On-time task reminders', tMorning: 'Morning', tNoon: 'Midday', tEvening: 'Evening',
+      testSent: 'A test notification will arrive in a few seconds', apkTitle: 'Android app', apkDownload: 'Download & install the Android app (APK)',
+      apkSub: 'Exact-time reminders and the phone’s own speech recognition',
       qaTitle: 'Add tasks', qaPh: 'Say or type… e.g. “Call mom tomorrow at 6pm, it’s important. Then ask Sara to book the flights asap”',
       qaSpeak: 'Tap and speak', qaListening: 'Listening… tap to stop', qaAnalyze: 'Analyze & sort', qaSpeechLang: 'Speech language',
       qaNoSpeech: 'Speech recognition isn’t available in this browser. Use the microphone key on your phone’s keyboard instead — it types here and the app sorts it.',

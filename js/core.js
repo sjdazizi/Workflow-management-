@@ -97,7 +97,10 @@
         name: '',
         autoUrgentDays: 2,
         dailyLimit: 5,
-        theme: 'auto'
+        theme: 'auto',
+        // Android app: on-device reminders
+        notifyDaily: true, notifyTasks: true,
+        notify_morning: '08:00', notify_noon: '13:00', notify_evening: '21:00'
       },
       meta: { lastPlanDate: null, lastNotified: {}, installedAt: Date.now() }
     };
@@ -190,9 +193,9 @@
   function saveState(s) { return idbSet('state', s); }
 
   /* ---------- notification text ---------- */
-  function summary(state, kind) {
+  function summary(state, kind, refDay) {
     setLocale(state.settings);
-    var ref = today(), s = state.settings;
+    var ref = refDay || today(), s = state.settings;
     var open = state.tasks.filter(function (x) { return !x.done; });
     var todays = sortTasks(open.filter(function (x) { return isForToday(x, ref); }), s, ref);
     var overdue = todays.filter(function (x) { return isOverdue(x, ref); });

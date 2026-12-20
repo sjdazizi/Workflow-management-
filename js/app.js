@@ -1,7 +1,7 @@
 /* Olaviat — task management with the Eisenhower matrix */
 (function () {
   'use strict';
-  var C = self.Core, L = self.I18N, CFG = self.APP_CONFIG || {};
+  var C = self.Core, L = self.I18N, CFG = self.APP_CONFIG || {}, N = self.Native;
   var t = L.t, num = L.num;
 
   var state = null;
@@ -27,7 +27,7 @@
   function hour() { return new Date().getHours(); }
   function isRTL() { return L.dir() === 'rtl'; }
 
-  function save() { return C.saveState(state).catch(function (e) { console.error(e); toast(t('saveFail', { x: e.message })); }); }
+  function save() { N.reschedule(state); return C.saveState(state).catch(function (e) { console.error(e); toast(t('saveFail', { x: e.message })); }); }
   function commit() { save(); render(); if (sheet.open && sheet.render) sheet.refresh(); }
 
   var undoSnap = null;
@@ -377,7 +377,11 @@
     html += sectionTitle(t('notifTitle'));
     html += notifCard();
 
-    if (!isStandalone()) {
+    if (!N.isNative && /Android/i.test(navigator.userAgent) && CFG.androidApk) {
+      html += sectionTitle(t('apkTitle'));
+      html += '<div class="list"><a class="row" href="' + CFG.androidApk + '"><span class="r-l">' + t('apkDownload') + '<small>' + t('apkSub') + '</small></span><span>🤖</span></a></div>';
+    }
+    if (!isStandalone() && !N.isNative) {
       html += sectionTitle(t('installTitle'));
       html += '<div class="card small"><ol class="steps">' + (isIOS() ? t('installIos') : t('installAndroid')) + '</ol></div>';
     }
@@ -405,6 +409,7 @@
   /* ---------- notifications ---------- */
   function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
   function notifCard() {
+    if (N.isNative) return nativeNotifCard();
     var sc = CFG.schedule || {};
     var html = '<div class="card small"><p style="margin:0 0 8px">' + t('notifIntro', { m: num(sc.morning || ''), n: num(sc.noon || ''), e: num(sc.evening || '') }) + '</p>';
     if (!pushSupported()) {
@@ -426,6 +431,38 @@
     }
     return html + '</div>';
   }
+
+  /* ---------- Android app: on-device notifications ---------- */
+  var nativePerm = null;
+  function refreshNativePerm() {
+    N.permission().then(function (p) { nativePerm = p; if (ui.view === 'more') render(); });
+  }
+  function nativeNotifCard() {
+    var s = S();
+    var html = '<div class="card small"><p style="margin:0 0 8px">' + t('nativeNotifIntro') + '</p>';
+    var granted = nativePerm && nativePerm.display === 'granted';
+    html += '<div class="row" style="padding:6px 0"><span>' + t('status') + '</span>' +
+      (granted ? '<span class="badge ok">' + t('stActive') + '</span>' : nativePerm && nativePerm.display === 'denied' ? '<span class="badge">' + t('stBlocked') + '</span>' : '<span class="badge">' + t('stOff') + '</span>') + '</div>';
+    if (!granted) {
+      html += '<button class="btn primary block" data-act="n-enable">' + t('nativeEnable') + '</button>';
+      if (nativePerm && nativePerm.display === 'denied') html += '<p>' + t('notifDenied') + '</p>';
+      return html + '</div>';
+    }
+    if (nativePerm.exact && nativePerm.exact !== 'granted') {
+      html += '<div class="banner"><span>⏰</span><div>' + t('exactDenied') + ' <button class="link-btn" data-act="n-exact">' + t('exactOpen') + '</button></div></div>';
+    }
+    html += '<label class="row" style="padding:8px 0"><span>' + t('dailySummaries') + '</span><input type="checkbox" data-set="notifyDaily"' + (s.notifyDaily !== false ? ' checked' : '') + '></label>';
+    if (s.notifyDaily !== false) {
+      html += '<div class="inline" style="justify-content:space-between">' + ['morning', 'noon', 'evening'].map(function (k) {
+        return '<label class="small muted" style="display:flex;flex-direction:column;gap:4px">' + t('t' + k.charAt(0).toUpperCase() + k.slice(1)) +
+          '<input type="time" data-set="notify_' + k + '" value="' + (s['notify_' + k] || '') + '"></label>';
+      }).join('') + '</div>';
+    }
+    html += '<label class="row" style="padding:8px 0"><span>' + t('taskReminders') + '</span><input type="checkbox" data-set="notifyTasks"' + (s.notifyTasks !== false ? ' checked' : '') + '></label>';
+    html += '<button class="btn block" data-act="n-test">' + t('notifTest') + '</button>';
+    return html + '</div>';
+  }
+
   function b64ToU8(b64) {
     var pad = '='.repeat((4 - b64.length % 4) % 4);
     var raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
@@ -552,7 +589,7 @@
     html += '<div class="btn-row"><button class="btn primary" data-act="ed-save">' + (d._isNew ? t('addBtn') : t('saveBtn')) + '</button></div>';
     if (!d._isNew) {
       html += '<div class="btn-row">' +
-        (d.due ? '<button class="btn" data-act="ics" data-id="' + d.id + '">' + t('toCalendar') + '</button>' : '') +
+        (d.due && !N.isNative ? '<button class="btn" data-act="ics" data-id="' + d.id + '">' + t('toCalendar') + '</button>' : '') +
         '<button class="btn danger" data-act="delete" data-id="' + d.id + '">' + t('deleteBtn') + '</button></div>';
     }
     return html;
@@ -591,12 +628,13 @@
 
   /* ---------- quick add: speak or type, auto-classify ---------- */
   var qa = null, rec = null;
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  var SR = N.hasSpeech ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
+  var canSpeak = !!SR || N.hasSpeech;
   var ICON_MIC = '<svg viewBox="0 0 24 24" width="30" height="30"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   function openQuickAdd() {
     qa = { text: '', items: null, listening: false, error: null, speechLang: S().lang };
     openSheet(renderQuickAdd, function () { stopListening(); qa = null; });
-    setTimeout(function () { var i = $('.qa-text'); if (i && !SR) i.focus(); }, 280);
+    setTimeout(function () { var i = $('.qa-text'); if (i && !canSpeak) i.focus(); }, 280);
   }
   function itemQuad(it) {
     if (it.important === null) return 0;
@@ -605,7 +643,7 @@
   function renderQuickAdd() {
     var h = '<h2>' + t('qaTitle') + '</h2>';
     h += '<div class="field"><textarea class="qa-text" dir="auto" data-qa="text" rows="3" placeholder="' + esc(t('qaPh')) + '">' + esc(qa.text) + '</textarea></div>';
-    if (SR) {
+    if (canSpeak) {
       h += '<div class="qa-mic-row"><button class="qa-mic' + (qa.listening ? ' on' : '') + '" data-act="qa-mic" aria-label="' + t('qaSpeak') + '">' + ICON_MIC + '</button>' +
         '<div class="qa-mic-txt"><b>' + (qa.listening ? t('qaListening') : t('qaSpeak')) + '</b>' +
         '<div class="small muted">' + t('qaSpeechLang') + ': ' +
@@ -640,7 +678,7 @@
       }).join('');
       h += '<button class="btn primary block" style="margin-top:6px" data-act="qa-add">' + t('qaAddAll', { n: qa.items.length }) + '</button>';
     }
-    if (SR) h += '<p class="small muted" style="margin-top:12px">' + t('qaPrivacy') + '</p>';
+    if (canSpeak) h += '<p class="small muted" style="margin-top:12px">' + t('qaPrivacy') + '</p>';
     return h;
   }
   function analyze() {
@@ -648,6 +686,23 @@
   }
   function startListening() {
     qa.error = null;
+    if (N.hasSpeech) {
+      qa.listening = true; sheet.refresh();
+      N.listen(qa.speechLang === 'fa' ? 'fa-IR' : 'en-US', t('qaSpeak')).then(function (txt) {
+        if (!qa) return;
+        if (txt) qa.text = (qa.text.trim() ? qa.text.trim() + '\n' : '') + txt;
+        qa.listening = false;
+        if (qa.text.trim()) analyze();
+        sheet.refresh();
+      }).catch(function (e) {
+        if (!qa) return;
+        qa.listening = false;
+        var msg = String(e && (e.code || e.message) || '');
+        qa.error = /not-allowed|permission/i.test(msg) ? t('micDenied') : /no match|no speech|7/i.test(msg) ? t('micNoSpeech') : t('error', { x: msg });
+        sheet.refresh();
+      });
+      return;
+    }
     rec = new SR();
     rec.lang = qa.speechLang === 'fa' ? 'fa-IR' : 'en-US';
     var android = /Android/i.test(navigator.userAgent);
@@ -677,7 +732,7 @@
     try { rec.start(); qa.listening = true; } catch (err) { qa.error = t('error', { x: err.message }); }
     sheet.refresh();
   }
-  function stopListening() { if (rec) { try { rec.stop(); } catch (e) { /* already stopped */ } } }
+  function stopListening() { if (N.hasSpeech && qa && qa.listening) N.stopListening(); if (rec) { try { rec.stop(); } catch (e) { /* already stopped */ } } }
   function addParsed() {
     var n = 0;
     qa.items.forEach(function (it) {
@@ -710,7 +765,7 @@
         (!x.done && !C.isForToday(x, ref) ? '<button data-act="today" data-id="' + id + '"><span class="mi">☀️</span>' + t('doToday') + '</button>' : '') +
         (!x.done && C.isForToday(x, ref) ? '<button data-act="postpone" data-id="' + id + '"><span class="mi">⏭️</span>' + t('postpone') + '</button>' : '') +
         '<button data-act="edit" data-id="' + id + '"><span class="mi">✏️</span>' + t('editDetails') + '</button>' +
-        (x.due ? '<button data-act="ics" data-id="' + id + '"><span class="mi">📆</span>' + t('addToCal') + '</button>' : '') +
+        (x.due && !N.isNative ? '<button data-act="ics" data-id="' + id + '"><span class="mi">📆</span>' + t('addToCal') + '</button>' : '') +
         '<button class="danger" data-act="delete" data-id="' + id + '"><span class="mi">🗑️</span>' + t('deleteBtn') + '</button></div>';
       if ((x.postponed || 0) >= 3) h += '<p class="small muted">' + t('stuckHint', { n: x.postponed }) + '</p>';
       return h;
@@ -777,6 +832,7 @@
   /* ---------- phone calendar (.ics) & backup ---------- */
   function icsEsc(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n'); }
   function download(name, text, type) {
+    if (N.hasFiles) { N.shareFile(name, text).catch(function (e) { toast(t('error', { x: e.message })); }); return; }
     var blob = new Blob([text], { type: type });
     var file;
     try { file = new File([blob], name, { type: type }); } catch (e) { file = null; }
@@ -950,6 +1006,13 @@
     },
     'guide': showGuide,
     'notif-enable': enableNotifications,
+    'n-enable': function () { N.requestPermission().then(function () { refreshNativePerm(); N.reschedule(state); }); },
+    'n-exact': function () { N.openExactAlarmSettings().then(refreshNativePerm); },
+    'n-test': function () {
+      var h = hour(), m = C.summary(state, h < 11 ? 'morning' : h < 18 ? 'noon' : 'evening');
+      C.setLocale(S());
+      N.testNotification(m.title, m.body).then(function () { toast(t('testSent')); }).catch(function (e) { toast(t('error', { x: e.message })); });
+    },
     'notif-test': sendTest,
     'notif-copy': function () {
       var txt = state.meta.pushSub || '';
@@ -1017,7 +1080,9 @@
   });
   document.addEventListener('change', function (e) {
     var k = e.target.dataset.set;
-    if (k) setSetting(k, e.target.value);
+    if (!k) return;
+    if (e.target.type === 'checkbox') { S()[k] = e.target.checked; save(); render(); return; }
+    setSetting(k, e.target.value);
   });
 
   // when the app comes back to the foreground (e.g. the next day), refresh
@@ -1028,6 +1093,7 @@
       state = s;
       if (C.today() !== lastDay) { lastDay = ui.planRef = ui.planSel = C.today(); }
       applyLocale(); render();
+      if (N.isNative) refreshNativePerm();
     });
   });
 
@@ -1039,6 +1105,8 @@
     state = s;
     applyLocale();
     render();
+    N.reschedule(state);
+    if (N.isNative) refreshNativePerm();
     if (params.get('plan') === '1' && state.meta.lastPlanDate !== C.today()) startPlan(false);
     else if (params.get('add') === '1') openQuickAdd();
     if (params.toString()) history.replaceState(null, '', location.pathname);
@@ -1046,7 +1114,7 @@
     $('#view').innerHTML = '<div class="card">' + esc(t('loadError', { x: e.message })) + '</div>';
   });
 
-  if ('serviceWorker' in navigator) {
+  if ('serviceWorker' in navigator && !N.isNative) {
     navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('SW', e); });
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
