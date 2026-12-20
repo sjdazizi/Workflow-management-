@@ -26,6 +26,23 @@ Installable web app (PWA) for daily, weekly and monthly tasks with the Eisenhowe
 - یادآورها روی خود گوشی زمان‌بندی می‌شن (بدون سرور)، و تشخیص گفتار هم مال خود گوشیه.
 - امضای ثابت (اختیاری): secrets به اسم `ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS` و `ANDROID_KEY_PASSWORD`.
 
+## اپ آیفون (با مک و Xcode)
+
+۱. Xcode رو از App Store نصب کن و یک بار بازش کن. Node.js نسخه‌ی ۲۴ یا جدیدتر رو هم از nodejs.org نصب کن.
+۲. توی Terminal:
+```
+git clone https://github.com/sjdazizi/Workflow-management-.git
+cd Workflow-management-/android-app
+npm ci
+npm run ios
+```
+۳. توی Xcode: پروژه‌ی App ← تب Signing & Capabilities ← Team ← Apple ID خودت (Personal Team). اگه Bundle Identifier ایراد گرفت، یه چیز یکتا بذار (مثلاً `app.olaviat.tasks.yourname`).
+۴. آیفون رو با کابل وصل کن، بالای Xcode آیفون رو انتخاب کن و ▶ رو بزن. روی آیفون Developer Mode رو روشن کن و از Settings ← General ← VPN & Device Management به گواهی برنامه‌نویس اعتماد کن.
+
+با Apple ID رایگان، اپ هر ۷ روز یک بار باید دوباره از Xcode اجرا بشه (کارها پاک نمی‌شن). با اکانت Apple Developer (سالانه ۹۹ دلار) یک‌ساله‌ست و از TestFlight هم نصب می‌شه.
+
+بعد از هر تغییر در کد: `git pull` و بعد `npm run ios`.
+
 ## اجرا
 فایل‌ها کاملاً استاتیک‌اند و روی GitHub Pages اجرا می‌شوند (Settings ← Pages ← Branch: `main` / root).
 
