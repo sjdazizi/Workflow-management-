@@ -629,7 +629,7 @@
   /* ---------- quick add: speak or type, auto-classify ---------- */
   var qa = null, rec = null;
   var SR = N.hasSpeech ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
-  var canSpeak = !!SR || N.hasSpeech, userStopped = false;
+  var canSpeak = !!SR || N.hasSpeech, userStopped = false, gotResult = false;
   var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var ICON_MIC = '<svg viewBox="0 0 24 24" width="30" height="30"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   function openQuickAdd() {
@@ -710,10 +710,11 @@
     var android = /Android/i.test(navigator.userAgent);
     // Chrome on Android repeats results in continuous mode; iOS aborts continuous sessions
     rec.continuous = !android && !IOS;
-    userStopped = false;
+    userStopped = false; gotResult = false;
     rec.interimResults = true;
     var base = qa.text.trim() ? qa.text.trim() + '\n' : '';
     rec.onresult = function (e) {
+      gotResult = true;
       var fin = '', inter = '';
       for (var i = 0; i < e.results.length; i++) {
         if (e.results[i].isFinal) fin += e.results[i][0].transcript + ' ';
@@ -732,13 +733,31 @@
       if (rec === r) rec = null;
       if (!qa) return;
       qa.listening = false;
+      if (!gotResult && !qa.error && !qa.text.trim()) { qa.error = t(qa.speechLang === 'fa' ? 'micNoResultFa' : 'micNoResult'); qa.speechFailed = true; }
       if (qa.text.trim()) analyze();
       sheet.refresh();
     };
     try { rec.start(); qa.listening = true; } catch (err) { qa.error = t('error', { x: err.message }); }
     sheet.refresh();
   }
-  function stopListening() { userStopped = true; if (N.hasSpeech && qa && qa.listening) N.stopListening(); if (rec) { try { rec.stop(); } catch (e) { /* already stopped */ } } }
+  function stopListening() {
+    userStopped = true;
+    if (N.hasSpeech && qa && qa.listening) N.stopListening();
+    if (!rec) return;
+    var r = rec;
+    try { r.stop(); } catch (e) { /* already stopped */ }
+    // iPhone sometimes never fires 'end' after stop(): don't leave the UI stuck in "listening"
+    setTimeout(function () {
+      if (rec !== r) return;
+      try { r.abort(); } catch (e) { /* ignore */ }
+      rec = null;
+      if (!qa) return;
+      qa.listening = false;
+      if (!gotResult && !qa.text.trim()) { qa.error = t(qa.speechLang === 'fa' ? 'micNoResultFa' : 'micNoResult'); qa.speechFailed = true; }
+      if (qa.text.trim()) analyze();
+      sheet.refresh();
+    }, 1200);
+  }
   function addParsed() {
     var n = 0;
     qa.items.forEach(function (it) {
