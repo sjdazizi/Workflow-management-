@@ -372,6 +372,7 @@
       selectRow('autoUrgentDays', t('autoUrgent'), t('autoUrgentSub'), [0, 1, 2, 3, 5, 7].map(function (n) { return [n, n === 0 ? t('onlyDeadlineDay') : t('nDays', { n: n })]; }), s.autoUrgentDays) +
       selectRow('dailyLimit', t('dailyLimit'), t('dailyLimitSub'), [3, 5, 7, 10].map(function (n) { return [n, t('nTasks', { n: n })]; }), s.dailyLimit) +
       selectRow('theme', t('theme'), '', [['auto', t('thAuto')], ['light', t('thLight')], ['dark', t('thDark')]], s.theme) +
+      (Voice.canRecord() ? '<button class="row" data-act="voice-settings"><span class="r-l">🎙️ ' + t('vTitle') + '<small>' + (Voice.configured() ? providerName(Voice.provider()) + ' ✓' : t('vRowSub')) + '</small></span><span>›</span></button>' : '') +
       '</div>';
 
     html += sectionTitle(t('notifTitle'));
@@ -629,12 +630,16 @@
   /* ---------- quick add: speak or type, auto-classify ---------- */
   var qa = null, rec = null;
   var SR = N.hasSpeech ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
-  var canSpeak = !!SR || N.hasSpeech, userStopped = false, gotResult = false;
+  var canSpeak = !!SR || N.hasSpeech || Voice.canRecord(), userStopped = false, gotResult = false, cloudRec = null;
+  function qaClose() { if (cloudRec) { cloudRec.cancel(); cloudRec = null; } stopListening(); qa = null; }
+  // Persian on iPhone (and browsers without speech recognition) go through the cloud model
+  function needsCloud() { return (qa.speechLang === 'fa' && IOS) || (!SR && !N.hasSpeech); }
+  function useCloud() { return Voice.configured() && needsCloud(); }
   var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var ICON_MIC = '<svg viewBox="0 0 24 24" width="30" height="30"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   function openQuickAdd() {
     qa = { text: '', items: null, listening: false, error: null, speechLang: S().lang };
-    openSheet(renderQuickAdd, function () { stopListening(); qa = null; });
+    openSheet(renderQuickAdd, qaClose);
     setTimeout(function () { var i = $('.qa-text'); if (i && !canSpeak) i.focus(); }, 280);
   }
   function itemQuad(it) {
@@ -645,13 +650,16 @@
     var h = '<h2>' + t('qaTitle') + '</h2>';
     h += '<div class="field"><textarea class="qa-text" dir="auto" data-qa="text" rows="3" placeholder="' + esc(t('qaPh')) + '">' + esc(qa.text) + '</textarea></div>';
     if (canSpeak) {
-      h += '<div class="qa-mic-row"><button class="qa-mic' + (qa.listening ? ' on' : '') + '" data-act="qa-mic" aria-label="' + t('qaSpeak') + '">' + ICON_MIC + '</button>' +
-        '<div class="qa-mic-txt"><b>' + (qa.listening ? t('qaListening') : t('qaSpeak')) + '</b>' +
+      h += '<div class="qa-mic-row"><button class="qa-mic' + (qa.listening ? ' on' : '') + '" data-act="qa-mic" aria-label="' + t('qaSpeak') + '"' + (qa.transcribing ? ' disabled style="opacity:.5"' : '') + '>' + ICON_MIC + '</button>' +
+        '<div class="qa-mic-txt"><b>' + (qa.transcribing ? t('vTranscribing') : qa.listening ? t('qaListening') : t('qaSpeak')) + '</b>' +
         '<div class="small muted">' + t('qaSpeechLang') + ': ' +
         '<button class="link-btn' + (qa.speechLang === 'fa' ? ' on' : '') + '" data-act="qa-slang" data-arg="fa">فارسی</button> · ' +
         '<button class="link-btn' + (qa.speechLang === 'en' ? ' on' : '') + '" data-act="qa-slang" data-arg="en">English</button></div></div></div>';
     } else {
       h += '<div class="banner"><span>🎙️</span><div>' + t('qaNoSpeech') + '</div></div>';
+    }
+    if (canSpeak && needsCloud() && !Voice.configured()) {
+      h += '<div class="banner"><span>🎙️</span><div>' + t('vNeedSetup') + ' <button class="link-btn" data-act="voice-settings" data-arg="qa">' + t('vSetupBtn') + '</button></div></div>';
     }
     if (qa.error) h += '<div class="banner"><span>⚠️</span><div>' + qa.error + '</div></div>';
     if (qa.speechFailed) h += '<button class="btn primary block" data-act="qa-kbd" style="margin-bottom:12px">⌨️ ' + t('qaKbd') + '</button>';
@@ -680,14 +688,47 @@
       }).join('');
       h += '<button class="btn primary block" style="margin-top:6px" data-act="qa-add">' + t('qaAddAll', { n: qa.items.length }) + '</button>';
     }
-    if (canSpeak) h += '<p class="small muted" style="margin-top:12px">' + t('qaPrivacy') + '</p>';
+    if (canSpeak) h += '<p class="small muted" style="margin-top:12px">' + (useCloud() ? t('vPrivacyShort', { x: providerName(Voice.provider()) }) : t('qaPrivacy')) + '</p>';
     return h;
   }
   function analyze() {
     qa.items = self.TaskParser.parse(qa.text).map(function (r) { r.qTouched = false; return r; });
   }
+  /* ---------- cloud voice-to-text settings ---------- */
+  var vs = { fromQa: false, status: null, msg: '' };
+  function providerName(p) { return p === 'gemini' ? 'Google Gemini' : p === 'openai' ? 'OpenAI' : ''; }
+  function openVoiceSettings(fromQa) {
+    if (fromQa) stopListening();
+    vs = { fromQa: !!fromQa && !!qa, status: null, msg: '' };
+    openSheet(renderVoice, vs.fromQa ? qaClose : null);
+  }
+  function renderVoice() {
+    var p = Voice.provider();
+    var h = '<h2>' + t('vTitle') + '</h2><p class="small">' + t('vIntro') + '</p>';
+    h += '<div class="list">' +
+      '<label class="row"><span class="r-l">' + t('vProvider') + '</span><select data-voice="provider">' +
+      [['', t('vNone')], ['gemini', t('vGemini')], ['openai', 'OpenAI']].map(function (o) {
+        return '<option value="' + o[0] + '"' + (p === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select></label>';
+    if (p) {
+      h += '<label class="row"><span class="r-l">' + t('vKey') + '</span><input type="password" autocomplete="off" autocapitalize="off" spellcheck="false" dir="ltr" data-voice="key" value="' + esc(Voice.key()) + '" placeholder="' + (p === 'gemini' ? 'AIza…' : 'sk-…') + '"></label>';
+    }
+    h += '</div>';
+    if (p) {
+      h += '<div class="card small"><b>' + t('vHowTitle') + '</b><ol class="steps">' + t(p === 'gemini' ? 'vHowGemini' : 'vHowOpenai') + '</ol></div>';
+      h += '<button class="btn block" data-act="voice-test">' + (vs.status === 'testing' ? '…' : t('vTest')) + '</button>';
+      if (vs.status === 'ok') h += '<div class="banner"><span>✅</span><div>' + t('vOk') + '</div></div>';
+      if (vs.status === 'bad') h += '<div class="banner"><span>⚠️</span><div>' + t('vBadKey', { x: esc(vs.msg) }) + '</div></div>';
+      h += '<p class="small muted">' + t('vPrivacy', { x: providerName(p) }) + '</p>';
+    }
+    h += '<button class="btn primary block" data-act="voice-done" style="margin-top:12px">' + (vs.fromQa ? t('vBackToAdd') : t('vDone')) + '</button>';
+    return h;
+  }
+
   function startListening() {
-    qa.error = null;
+    qa.error = null; qa.speechFailed = false;
+    if (needsCloud() && !Voice.configured() && Voice.canRecord()) { openVoiceSettings(true); return; }
+    if (useCloud()) { startCloud(); return; }
     if (N.hasSpeech) {
       qa.listening = true; sheet.refresh();
       N.listen(qa.speechLang === 'fa' ? 'fa-IR' : 'en-US', t('qaSpeak')).then(function (txt) {
@@ -740,7 +781,44 @@
     try { rec.start(); qa.listening = true; } catch (err) { qa.error = t('error', { x: err.message }); }
     sheet.refresh();
   }
+  function startCloud() {
+    var r = cloudRec = Voice.record();
+    qa.listening = true;
+    r.onAutoStop(stopListening);
+    r.ready.catch(function (e) {
+      if (cloudRec !== r) return;
+      cloudRec = null;
+      if (!qa) return;
+      qa.listening = false;
+      qa.error = e && e.name === 'NotAllowedError' ? t('micDenied') : t('error', { x: e && e.message });
+      sheet.refresh();
+    });
+    sheet.refresh();
+  }
+  function stopCloud() {
+    var r = cloudRec; cloudRec = null;
+    qa.listening = false; qa.transcribing = true;
+    sheet.refresh();
+    var lang = qa.speechLang;
+    r.stop().then(function (blob) {
+      if (!blob) return '';
+      return Voice.transcribe(blob, lang);
+    }).then(function (txt) {
+      if (!qa) return;
+      qa.transcribing = false;
+      if (txt) { qa.text = (qa.text.trim() ? qa.text.trim() + '\n' : '') + txt; analyze(); }
+      else qa.error = t('micNoSpeech');
+      sheet.refresh();
+    }).catch(function (e) {
+      if (!qa) return;
+      qa.transcribing = false;
+      var st = e && e.status;
+      qa.error = st === 400 || st === 401 || st === 403 ? t('vBadKey', { x: e.message }) : st === 429 ? t('vQuota') : !navigator.onLine ? t('micNetwork') : t('vErr', { x: e && e.message });
+      sheet.refresh();
+    });
+  }
   function stopListening() {
+    if (cloudRec && qa) { stopCloud(); return; }
     userStopped = true;
     if (N.hasSpeech && qa && qa.listening) N.stopListening();
     if (!rec) return;
@@ -963,7 +1041,15 @@
   }
   var actions = {
     'add': function (id, arg) { if (arg) openEditor(null, { _q: +arg }); else openQuickAdd(); },
-    'qa-mic': function () { if (qa.listening) stopListening(); else startListening(); },
+    'qa-mic': function () { if (qa.transcribing) return; if (qa.listening) stopListening(); else startListening(); },
+    'voice-settings': function (id, arg) { openVoiceSettings(arg === 'qa'); },
+    'voice-test': function () {
+      var p = Voice.provider(), k = Voice.key();
+      if (!p || !k) { toast(t('vNeedKey')); return; }
+      vs.status = 'testing'; sheet.refresh();
+      Voice.test(p, k).then(function () { vs.status = 'ok'; }).catch(function (e) { vs.status = 'bad'; vs.msg = e.message; }).then(function () { sheet.refresh(); });
+    },
+    'voice-done': function () { if (vs.fromQa && qa) openSheet(renderQuickAdd, qaClose); else closeSheet(); render(); },
     'qa-slang': function (id, arg) { qa.speechLang = arg; stopListening(); sheet.refresh(); },
     'qa-kbd': function () { var ta = $('.qa-text'); if (ta) { ta.focus(); toast(t('qaKbdHint')); } },
     'qa-analyze': function () { stopListening(); analyze(); sheet.refresh(); },
@@ -1081,6 +1167,7 @@
     if (fn) { e.preventDefault(); fn(el.dataset.id, el.dataset.arg); }
   });
   document.addEventListener('input', function (e) {
+    if (e.target.dataset.voice === 'key') { Voice.setKey(e.target.value); return; }
     var qk = e.target.dataset.qa;
     if (qk && qa) {
       if (qk === 'text') qa.text = e.target.value;
@@ -1105,6 +1192,13 @@
     } else if (k === 'title') { e.preventDefault(); e.target.blur(); if (draft._isNew && draft._q) saveDraft(); }
   });
   document.addEventListener('change', function (e) {
+    var vk = e.target.dataset.voice;
+    if (vk) {
+      if (vk === 'provider') { Voice.setProvider(e.target.value); vs.status = null; }
+      else { Voice.setKey(e.target.value); return; }
+      sheet.refresh();
+      return;
+    }
     var k = e.target.dataset.set;
     if (!k) return;
     if (e.target.type === 'checkbox') { S()[k] = e.target.checked; save(); render(); return; }
