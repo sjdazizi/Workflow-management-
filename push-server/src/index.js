@@ -5,6 +5,7 @@
 // The push only says which summary to show ("morning" / "noon" / "evening"); the phone builds
 // the text from its own tasks, so no task data ever reaches this server.
 import { sendPush } from './webpush.js';
+import { authStart, authVerify, sessionEmail, logout, deleteAccount, sync } from './account.js';
 
 const PUSH_HOSTS = [/\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/, /^android\.googleapis\.com$/];
 const KINDS = ['morning', 'noon', 'evening'];
@@ -14,11 +15,12 @@ const WINDOW_MIN = 15; // matches the cron interval
 function cors(env, req) {
   const origin = req.headers.get('Origin') || '';
   const allowed = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
-  const ok = allowed.includes(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin);
+  // also the Android/iOS app shells (https://localhost, capacitor://localhost)
+  const ok = allowed.includes(origin) || /^(https?|capacitor):\/\/localhost(:\d+)?$/.test(origin);
   return {
     'Access-Control-Allow-Origin': ok ? origin : (allowed[0] || '*'),
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin'
   };
@@ -48,8 +50,26 @@ async function handle(req, env) {
   if (req.method === 'GET' && url.pathname === '/') return json({ ok: true, service: 'task-management-push' }, 200, h);
   if (req.method !== 'POST') return json({ error: 'not found' }, 404, h);
   const raw = await req.text();
-  if (raw.length > 4096) return json({ error: 'too large' }, 413, h);
+  const big = url.pathname === '/sync';
+  if (raw.length > (big ? 2e6 : 4096)) return json({ error: 'too large' }, 413, h);
   let body; try { body = JSON.parse(raw); } catch (e) { return json({ error: 'bad json' }, 400, h); }
+
+  // ---- accounts & sync (optional) ----
+  if (url.pathname.startsWith('/auth/') || url.pathname === '/sync' || url.pathname === '/account/delete') {
+    if (!env.DB) return json({ error: 'accounts-not-configured' }, 503, h);
+    let out;
+    if (url.pathname === '/auth/start') out = await authStart(body, env, req.headers.get('CF-Connecting-IP') || 'unknown');
+    else if (url.pathname === '/auth/verify') out = await authVerify(body, env);
+    else {
+      const sess = await sessionEmail(req, env);
+      if (!sess) return json({ error: 'signed-out' }, 401, h);
+      if (url.pathname === '/auth/logout') out = await logout(sess, env);
+      else if (url.pathname === '/account/delete') out = await deleteAccount(sess, env);
+      else if (url.pathname === '/sync') out = await sync(sess, body, env);
+      else out = [404, { error: 'not found' }];
+    }
+    return json(out[1], out[0], h);
+  }
 
   if (url.pathname === '/subscribe') {
     const sub = body.subscription;

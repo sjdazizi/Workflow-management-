@@ -2,6 +2,7 @@ name: Reminder server (Cloudflare)
 
 # Deploys push-server/ to Cloudflare Workers and points the app at it.
 # Needs repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, VAPID_PRIVATE_KEY.
+# Optional (email sign-in & sync): BREVO_API_KEY, MAIL_FROM; the API token also needs D1 Edit.
 on:
   push:
     branches: [main]
@@ -22,6 +23,8 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+      MAIL_FROM: ${{ secrets.MAIL_FROM }}
     steps:
       - uses: actions/checkout@v5
 
@@ -53,6 +56,29 @@ jobs:
           if [ -z "$id" ] || [ "$id" = "null" ]; then echo "::error::Could not create the KV namespace — check the API token permissions."; exit 1; fi
           sed -i "s/KV_NAMESPACE_ID/$id/" wrangler.toml
 
+      - name: Accounts database (D1)
+        if: steps.check.outputs.ready == 'true'
+        working-directory: push-server
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          id=$(curl -s -H "$auth" "$api?name=task-management" | jq -r '.result[]? | select(.name=="task-management") | .uuid' | head -1)
+          if [ -z "$id" ]; then
+            id=$(curl -s -H "$auth" -H "Content-Type: application/json" -X POST "$api" -d '{"name":"task-management"}' | jq -r '.result.uuid // empty')
+          fi
+          if [ -z "$id" ]; then
+            echo "::warning::Could not create the D1 database (the API token needs 'D1 Edit'). Deploying without email sign-in."
+            python3 - <<'PY'
+          import re
+          s = open('wrangler.toml').read()
+          s = re.sub(r'\n# Accounts & sync database.*', '\n', s, flags=re.S)
+          open('wrangler.toml', 'w').write(s)
+          PY
+            exit 0
+          fi
+          sed -i "s/D1_DATABASE_ID/$id/" wrangler.toml
+          npx -y wrangler@4 d1 execute task-management --remote --file=schema.sql
+
       - name: workers.dev subdomain
         if: steps.check.outputs.ready == 'true'
         id: sub
@@ -73,6 +99,12 @@ jobs:
         run: |
           npx -y wrangler@4 deploy
           printf '%s' "$VAPID_PRIVATE_KEY" | npx -y wrangler@4 secret put VAPID_PRIVATE_KEY
+          if [ -n "$BREVO_API_KEY" ] && [ -n "$MAIL_FROM" ]; then
+            printf '%s' "$BREVO_API_KEY" | npx -y wrangler@4 secret put BREVO_API_KEY
+            printf '%s' "$MAIL_FROM" | npx -y wrangler@4 secret put MAIL_FROM
+          else
+            echo "::notice::Add BREVO_API_KEY and MAIL_FROM secrets to turn on email sign-in."
+          fi
 
       - name: Check it answers
         if: steps.check.outputs.ready == 'true'

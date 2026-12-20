@@ -1,10 +1,10 @@
 /* Service worker: offline support + daily notifications */
 importScripts('js/config.js', 'js/i18n.js', 'js/jalali.js', 'js/core.js');
 
-var VERSION = 'v1.5.1';
+var VERSION = 'v1.6.0';
 var CACHE = 'olaviat-' + VERSION;
 var ASSETS = [
-  './', 'index.html', 'css/style.css', 'js/config.js', 'js/i18n.js', 'js/jalali.js', 'js/core.js', 'js/parser.js', 'js/native.js', 'js/voice.js', 'js/app.js',
+  './', 'index.html', 'css/style.css', 'js/config.js', 'js/i18n.js', 'js/jalali.js', 'js/core.js', 'js/parser.js', 'js/native.js', 'js/voice.js', 'js/account.js', 'js/app.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png',
   'fonts/Vazirmatn-UI-Regular.woff2', 'fonts/Vazirmatn-UI-Medium.woff2', 'fonts/Vazirmatn-UI-Bold.woff2'
 ];

@@ -1,7 +1,7 @@
 /* Task Management — task management with the Eisenhower matrix */
 (function () {
   'use strict';
-  var C = self.Core, L = self.I18N, CFG = self.APP_CONFIG || {}, N = self.Native;
+  var C = self.Core, L = self.I18N, CFG = self.APP_CONFIG || {}, N = self.Native, ACC = self.Account;
   var t = L.t, num = L.num;
 
   var state = null;
@@ -27,7 +27,7 @@
   function hour() { return new Date().getHours(); }
   function isRTL() { return L.dir() === 'rtl'; }
 
-  function save() { N.reschedule(state); schedulePushSync(); return C.saveState(state).catch(function (e) { console.error(e); toast(t('saveFail', { x: e.message })); }); }
+  function save() { N.reschedule(state); schedulePushSync(); scheduleSync(); return C.saveState(state).catch(function (e) { console.error(e); toast(t('saveFail', { x: e.message })); }); }
   function commit() { save(); render(); if (sheet.open && sheet.render) sheet.refresh(); }
 
   var undoSnap = null;
@@ -387,6 +387,20 @@
       html += '<div class="card small"><ol class="steps">' + (isIOS() ? t('installIos') : t('installAndroid')) + '</ol></div>';
     }
 
+    if (ACC.available()) {
+      html += sectionTitle(t('accTitle'));
+      if (!ACC.signedIn()) {
+        html += '<div class="card small"><p style="margin:0 0 10px">' + t('accIntro') + '</p><button class="btn primary block" data-act="acc-login">✉️ ' + t('accSignIn') + '</button></div>';
+      } else {
+        var ls = ACC.lastSync();
+        html += '<div class="list">' +
+          '<div class="row"><span class="r-l">' + t('accSignedIn') + '<small dir="ltr" style="text-align:start">' + esc(ACC.email()) + '</small></span><span class="badge ok">✓</span></div>' +
+          '<button class="row" data-act="acc-sync"><span class="r-l">' + t('accSyncNow') + '<small>' + (syncing ? t('accSyncing') : ls ? t('accLast', { x: C.relDate(C.isoOf(new Date(ls))) + ' ' + num(new Date(ls).toTimeString().slice(0, 5)) }) : '') + '</small></span><span>🔄</span></button>' +
+          '<button class="row" data-act="acc-logout"><span class="r-l">' + t('accSignOut') + '<small>' + t('accSignOutSub') + '</small></span><span>↩️</span></button>' +
+          '<button class="row" data-act="acc-delete"><span class="r-l" style="color:var(--q1)">' + t('accDelete') + '<small>' + t('accDeleteSub') + '</small></span><span>🗑️</span></button>' +
+          '</div>';
+      }
+    }
     html += sectionTitle(t('data'));
     html += '<div class="list">' +
       '<button class="row" data-act="export"><span class="r-l">' + t('backup') + '<small>' + t('backupSub') + '</small></span><span>⬇️</span></button>' +
@@ -751,6 +765,61 @@
   function analyze() {
     qa.items = self.TaskParser.parse(qa.text).map(function (r) { r.qTouched = false; return r; });
   }
+  /* ---------- optional account (email code) & sync ---------- */
+  var syncing = false, syncTimer = null, login = null;
+  function runSync(manual) {
+    if (!ACC.signedIn()) return Promise.resolve();
+    syncing = true; if (ui.view === 'more' && !sheet.open) render();
+    return ACC.sync(state).then(function (r) {
+      syncing = false;
+      if (r.changed) { C.saveState(state); N.reschedule(state); }
+      if (r.changed || ui.view === 'more') { if (!sheet.open) render(); }
+      if (manual) toast(t('accSynced'));
+    }).catch(function (e) {
+      syncing = false;
+      if (!ACC.signedIn()) toast(t('accExpired'));
+      else if (manual) toast(accError(e));
+      if (ui.view === 'more' && !sheet.open) render();
+    });
+  }
+  function scheduleSync() {
+    if (!ACC.signedIn()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(function () { runSync(false); }, 3000);
+  }
+  function accError(e) {
+    var c = e && e.code;
+    if (c === 'network') return t('accNet');
+    if (c === 'bad-email') return t('accBadEmail');
+    if (c === 'bad-code') return t('accBadCode');
+    if (c === 'expired') return t('accExpiredCode');
+    if (c === 'too-many') return t('accTooMany');
+    if (c === 'email-not-configured' || c === 'accounts-not-configured') return t('accNotReady');
+    return t('error', { x: esc(e && e.message || '') });
+  }
+  function openLogin() {
+    login = { step: 'email', email: '', busy: false, error: null };
+    openSheet(renderLogin, function () { login = null; });
+    setTimeout(function () { var i = $('[data-login="email"]'); if (i) i.focus(); }, 300);
+  }
+  function renderLogin() {
+    var h = '<h2>' + t('accSignIn') + '</h2>';
+    if (login.step === 'email') {
+      h += '<p class="small">' + t('accEmailIntro') + '</p>' +
+        '<div class="field"><input type="email" dir="ltr" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" data-login="email" value="' + esc(login.email) + '" placeholder="name@example.com"></div>';
+      if (login.error) h += '<div class="banner"><span>⚠️</span><div>' + login.error + '</div></div>';
+      h += '<button class="btn primary block" data-act="acc-send"' + (login.busy ? ' disabled' : '') + '>' + (login.busy ? t('accSending') : t('accSendCode')) + '</button>';
+    } else {
+      h += '<p class="small">' + t('accCodeSent', { x: '<b dir="ltr">' + esc(login.email) + '</b>' }) + '</p>' +
+        '<div class="field"><input type="text" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-login="code" placeholder="••••••" style="font-size:26px;letter-spacing:8px;text-align:center"></div>';
+      if (login.error) h += '<div class="banner"><span>⚠️</span><div>' + login.error + '</div></div>';
+      h += '<button class="btn primary block" data-act="acc-verify"' + (login.busy ? ' disabled' : '') + '>' + (login.busy ? '…' : t('accVerify')) + '</button>' +
+        '<div class="btn-row" style="margin-top:10px"><button class="btn" data-act="acc-send">' + t('accResend') + '</button><button class="btn" data-act="acc-change">' + t('accChangeEmail') + '</button></div>';
+    }
+    h += '<p class="small muted" style="margin-top:14px">' + t('accPrivacy') + '</p>';
+    return h;
+  }
+
   /* ---------- cloud voice-to-text settings ---------- */
   var vs = { fromQa: false, status: null, msg: '' };
   function voiceError(e) {
@@ -1108,6 +1177,40 @@
     'add': function (id, arg) { if (arg) openEditor(null, { _q: +arg }); else openQuickAdd(); },
     'qa-mic': function () { if (qa.transcribing) return; if (qa.listening) stopListening(); else startListening(); },
     'voice-settings': function (id, arg) { openVoiceSettings(arg === 'qa'); },
+    'acc-login': openLogin,
+    'acc-send': function () {
+      var inp = $('[data-login="email"]');
+      if (inp) login.email = inp.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(login.email)) { login.error = t('accBadEmail'); sheet.refresh(); return; }
+      login.busy = true; login.error = null; sheet.refresh();
+      ACC.start(login.email, S().lang).then(function () {
+        if (!login) return;
+        login.busy = false; login.step = 'code'; sheet.refresh();
+        toast(t('accCodeToast'));
+        setTimeout(function () { var i = $('[data-login="code"]'); if (i) i.focus(); }, 200);
+      }).catch(function (e) { if (!login) return; login.busy = false; login.error = accError(e); sheet.refresh(); });
+    },
+    'acc-change': function () { login.step = 'email'; login.error = null; sheet.refresh(); },
+    'acc-verify': function () {
+      var code = (($('[data-login="code"]') || {}).value || '').replace(/[^0-9۰-۹٠-٩]/g, '')
+        .replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); }).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); });
+      if (code.length !== 6) { login.error = t('accBadCode'); sheet.refresh(); return; }
+      login.busy = true; login.error = null; sheet.refresh();
+      ACC.verify(login.email, code).then(function () {
+        closeSheet(); toast(t('accWelcome'));
+        return runSync(false);
+      }).then(function () { render(); })
+        .catch(function (e) { if (!login) return; login.busy = false; login.error = accError(e); sheet.refresh(); });
+    },
+    'acc-sync': function () { runSync(true); },
+    'acc-logout': function () {
+      if (!confirm(t('accSignOutConfirm'))) return;
+      runSync(false).then(function () { return ACC.logout(); }).then(function () { render(); toast(t('accSignedOut')); });
+    },
+    'acc-delete': function () {
+      if (!confirm(t('accDeleteConfirm'))) return;
+      ACC.deleteAccount().then(function () { render(); toast(t('accDeleted')); }).catch(function (e) { toast(accError(e)); });
+    },
     'voice-test': function () {
       var p = Voice.provider(), k = Voice.key();
       if (!p || !k) { toast(t('vNeedKey')); return; }
@@ -1231,6 +1334,11 @@
     var fn = actions[el.dataset.act];
     if (fn) { e.preventDefault(); fn(el.dataset.id, el.dataset.arg); }
   });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || !login || !e.target.dataset.login) return;
+    e.preventDefault();
+    actions[e.target.dataset.login === 'email' ? 'acc-send' : 'acc-verify']();
+  });
   document.addEventListener('input', function (e) {
     if (e.target.dataset.voice === 'key') { Voice.setKey(e.target.value); return; }
     var qk = e.target.dataset.qa;
@@ -1279,8 +1387,10 @@
       if (C.today() !== lastDay) { lastDay = ui.planRef = ui.planSel = C.today(); }
       applyLocale(); render();
       if (N.isNative) refreshNativePerm();
+      runSync(false);
     });
   });
+  window.addEventListener('online', function () { runSync(false); });
 
   /* ---------- start ---------- */
   var params = new URLSearchParams(location.search);
@@ -1293,6 +1403,7 @@
     N.reschedule(state);
     if (N.isNative) refreshNativePerm();
     pushSync().catch(function () {});
+    runSync(false);
     if (params.get('plan') === '1' && state.meta.lastPlanDate !== C.today()) startPlan(false);
     else if (params.get('add') === '1') openQuickAdd();
     if (params.toString()) history.replaceState(null, '', location.pathname);
