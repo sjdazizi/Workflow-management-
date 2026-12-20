@@ -719,8 +719,9 @@
       var ta = $('.qa-text'); if (ta) ta.value = qa.text;
     };
     rec.onerror = function (e) {
-      var map = { 'not-allowed': 'micDenied', 'service-not-allowed': 'micDenied', 'network': 'micNetwork', 'no-speech': 'micNoSpeech', 'language-not-supported': 'micLang' };
+      var map = { 'not-allowed': 'micDenied', 'service-not-allowed': 'micService', 'network': 'micNetwork', 'no-speech': 'micNoSpeech', 'language-not-supported': 'micLang' };
       if (qa) qa.error = t(map[e.error] || 'error', { x: e.error });
+      if (window.console) console.warn('speech error', e.error);
     };
     rec.onend = function () {
       rec = null;

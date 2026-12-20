@@ -1,7 +1,7 @@
 /* Service worker: offline support + daily notifications */
 importScripts('js/config.js', 'js/i18n.js', 'js/jalali.js', 'js/core.js');
 
-var VERSION = 'v1.3.0';
+var VERSION = 'v1.3.1';
 var CACHE = 'olaviat-' + VERSION;
 var ASSETS = [
   './', 'index.html', 'css/style.css', 'js/config.js', 'js/i18n.js', 'js/jalali.js', 'js/core.js', 'js/parser.js', 'js/native.js', 'js/app.js',
