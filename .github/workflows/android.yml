@@ -20,15 +20,15 @@ jobs:
       run:
         working-directory: android-app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: android-app/package-lock.json
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -41,6 +41,14 @@ jobs:
         run: |
           npm run build:web
           npx cap sync android
+
+      # Without signing secrets, keep the same debug key between builds so
+      # new versions install over old ones (cache is kept while builds run at least weekly).
+      - name: Reuse debug signing key
+        uses: actions/cache@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: olaviat-debug-keystore
 
       - name: Signing key (optional)
         env:
@@ -64,7 +72,7 @@ jobs:
           ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/olaviat.apk"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: olaviat-apk
           path: olaviat.apk
