@@ -1,0 +1,64 @@
+name: یادآوری روزانه
+
+# زمان‌ها به وقت UTC هستند. تهران = UTC+3:30
+#   ۸:۰۰ صبح تهران  = 04:30 UTC
+#   ۱۳:۰۰ ظهر تهران = 09:30 UTC
+#   ۲۱:۰۰ شب تهران  = 17:30 UTC
+# (GitHub ممکن است اجرای زمان‌بندی‌شده را چند دقیقه دیرتر انجام دهد.)
+on:
+  schedule:
+    - cron: '30 4 * * *'
+    - cron: '30 9 * * *'
+    - cron: '30 17 * * *'
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: 'نوع اعلان'
+        type: choice
+        options: [morning, noon, evening]
+        default: morning
+
+permissions:
+  contents: write
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: نصب
+        working-directory: push
+        run: npm install --no-audit --no-fund
+      - name: تعیین نوع اعلان
+        id: kind
+        run: |
+          case "${{ github.event.schedule }}" in
+            "30 4 * * *")  echo "kind=morning" >> "$GITHUB_OUTPUT" ;;
+            "30 9 * * *")  echo "kind=noon"    >> "$GITHUB_OUTPUT" ;;
+            "30 17 * * *") echo "kind=evening" >> "$GITHUB_OUTPUT" ;;
+            *)             echo "kind=${{ inputs.kind || 'morning' }}" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: ارسال اعلان
+        working-directory: push
+        env:
+          VAPID_PUBLIC_KEY: BBo4Swpziy3rS_VKS_trL8p5F8ej1GOmF69-jSQqplr8XvJh0r3pQqy1dAow0Jv-7qZKR7SwV6UkUIGrH7rxLFE
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          PUSH_SUBSCRIPTION: ${{ secrets.PUSH_SUBSCRIPTION }}
+          KIND: ${{ steps.kind.outputs.kind }}
+        run: node send.mjs
+
+      # GitHub زمان‌بندی‌ها را در مخزن‌های بدون فعالیت بعد از ۶۰ روز غیرفعال می‌کند؛
+      # این مرحله اول هر ماه یک کامیت کوچک می‌زند تا یادآوری‌ها خاموش نشوند.
+      - name: زنده نگه داشتن زمان‌بندی
+        if: github.event.schedule == '30 17 * * *'
+        run: |
+          if [ "$(date -u +%d)" = "01" ]; then
+            date -u +%F > .github/keepalive
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/keepalive
+            git commit -m "keepalive" && git push || true
+          fi

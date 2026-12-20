@@ -1,0 +1,6 @@
+/* Public VAPID key for push notifications (the private key lives only in GitHub Secrets) */
+self.APP_CONFIG = {
+  vapidPublicKey: 'BBo4Swpziy3rS_VKS_trL8p5F8ej1GOmF69-jSQqplr8XvJh0r3pQqy1dAow0Jv-7qZKR7SwV6UkUIGrH7rxLFE',
+  // notification times shown in settings (the real schedule is in .github/workflows/notify.yml)
+  schedule: { morning: '8:00', noon: '13:00', evening: '21:00' }
+};
