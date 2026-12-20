@@ -696,6 +696,15 @@
   }
   /* ---------- cloud voice-to-text settings ---------- */
   var vs = { fromQa: false, status: null, msg: '' };
+  function voiceError(e) {
+    var st = e && e.status, m = String(e && e.message || '');
+    if (!navigator.onLine) return t('micNetwork');
+    if (e && e.network) return t('vNet', { x: providerName(Voice.provider()), m: esc(m) });
+    if (/location is not supported|not available in your country|unsupported_country|region/i.test(m)) return t('vRegion', { x: providerName(Voice.provider()) });
+    if (st === 400 || st === 401 || st === 403) return t('vBadKey', { x: esc(m) });
+    if (st === 429) return t('vQuota');
+    return t('vErr', { x: esc(m) });
+  }
   function providerName(p) { return p === 'gemini' ? 'Google Gemini' : p === 'openai' ? 'OpenAI' : ''; }
   function openVoiceSettings(fromQa) {
     if (fromQa) stopListening();
@@ -718,7 +727,7 @@
       h += '<div class="card small"><b>' + t('vHowTitle') + '</b><ol class="steps">' + t(p === 'gemini' ? 'vHowGemini' : 'vHowOpenai') + '</ol></div>';
       h += '<button class="btn block" data-act="voice-test">' + (vs.status === 'testing' ? '…' : t('vTest')) + '</button>';
       if (vs.status === 'ok') h += '<div class="banner"><span>✅</span><div>' + t('vOk') + '</div></div>';
-      if (vs.status === 'bad') h += '<div class="banner"><span>⚠️</span><div>' + t('vBadKey', { x: esc(vs.msg) }) + '</div></div>';
+      if (vs.status === 'bad') h += '<div class="banner"><span>⚠️</span><div>' + vs.msg + '</div></div>';
       h += '<p class="small muted">' + t('vPrivacy', { x: providerName(p) }) + '</p>';
     }
     h += '<button class="btn primary block" data-act="voice-done" style="margin-top:12px">' + (vs.fromQa ? t('vBackToAdd') : t('vDone')) + '</button>';
@@ -812,8 +821,7 @@
     }).catch(function (e) {
       if (!qa) return;
       qa.transcribing = false;
-      var st = e && e.status;
-      qa.error = st === 400 || st === 401 || st === 403 ? t('vBadKey', { x: e.message }) : st === 429 ? t('vQuota') : !navigator.onLine ? t('micNetwork') : t('vErr', { x: e && e.message });
+      qa.error = voiceError(e);
       sheet.refresh();
     });
   }
@@ -1047,7 +1055,7 @@
       var p = Voice.provider(), k = Voice.key();
       if (!p || !k) { toast(t('vNeedKey')); return; }
       vs.status = 'testing'; sheet.refresh();
-      Voice.test(p, k).then(function () { vs.status = 'ok'; }).catch(function (e) { vs.status = 'bad'; vs.msg = e.message; }).then(function () { sheet.refresh(); });
+      Voice.test(p, k).then(function () { vs.status = 'ok'; }).catch(function (e) { vs.status = 'bad'; vs.msg = voiceError(e); }).then(function () { sheet.refresh(); });
     },
     'voice-done': function () { if (vs.fromQa && qa) openSheet(renderQuickAdd, qaClose); else closeSheet(); render(); },
     'qa-slang': function (id, arg) { qa.speechLang = arg; stopListening(); sheet.refresh(); },

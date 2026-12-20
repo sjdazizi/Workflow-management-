@@ -96,6 +96,12 @@
   }
 
   /* ---------- providers ---------- */
+  // fetch() that retries once on a network failure ("Load failed" in Safari) and tags it
+  function net(url, opts) {
+    return fetch(url, opts).catch(function () {
+      return new Promise(function (r) { setTimeout(r, 800); }).then(function () { return fetch(url, opts); });
+    }).catch(function (e) { var err = new Error(e && e.message || 'network'); err.network = true; throw err; });
+  }
   function apiError(res) {
     return res.text().then(function (txt) {
       var msg = txt;
@@ -113,7 +119,7 @@
         generationConfig: { temperature: 0 }
       });
       function attempt(i) {
-        return fetch('https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODELS[i] + ':generateContent', {
+        return net('https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODELS[i] + ':generateContent', {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': k }, body: body
         }).then(function (res) {
           if (res.status === 404 && i + 1 < GEMINI_MODELS.length) return attempt(i + 1);
@@ -133,7 +139,7 @@
       fd.append('file', blob, 'voice.wav');
       fd.append('model', OPENAI_MODELS[i]);
       fd.append('language', lang === 'fa' ? 'fa' : 'en');
-      return fetch('https://api.openai.com/v1/audio/transcriptions', {
+      return net('https://api.openai.com/v1/audio/transcriptions', {
         method: 'POST', headers: { Authorization: 'Bearer ' + k }, body: fd
       }).then(function (res) {
         if ((res.status === 404 || res.status === 400) && i + 1 < OPENAI_MODELS.length) {
@@ -153,10 +159,20 @@
   }
   // Quick check that the key works (no audio sent).
   function test(p, k) {
-    var req = p === 'gemini'
-      ? fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': k } })
-      : fetch('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + k } });
-    return req.then(function (res) { return res.ok ? true : apiError(res); });
+    if (p === 'gemini') {
+      var body = JSON.stringify({ contents: [{ parts: [{ text: 'Reply with: ok' }] }], generationConfig: { temperature: 0, maxOutputTokens: 5 } });
+      var attempt = function (i) {
+        return net('https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODELS[i] + ':generateContent', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': k }, body: body
+        }).then(function (res) {
+          if (res.status === 404 && i + 1 < GEMINI_MODELS.length) return attempt(i + 1);
+          return res.ok ? true : apiError(res);
+        });
+      };
+      return attempt(0);
+    }
+    return net('https://api.openai.com/v1/models', { headers: { Authorization: 'Bearer ' + k } })
+      .then(function (res) { return res.ok ? true : apiError(res); });
   }
 
   self.Voice = {
