@@ -27,7 +27,7 @@
   function hour() { return new Date().getHours(); }
   function isRTL() { return L.dir() === 'rtl'; }
 
-  function save() { N.reschedule(state); return C.saveState(state).catch(function (e) { console.error(e); toast(t('saveFail', { x: e.message })); }); }
+  function save() { N.reschedule(state); schedulePushSync(); return C.saveState(state).catch(function (e) { console.error(e); toast(t('saveFail', { x: e.message })); }); }
   function commit() { save(); render(); if (sheet.open && sheet.render) sheet.refresh(); }
 
   var undoSnap = null;
@@ -418,6 +418,7 @@
       return html + '</div>';
     }
     var perm = Notification.permission, sub = state.meta.pushSub;
+    if (CFG.pushServer) return html.replace(/<p[^>]*>[\s\S]*?<\/p>/, '<p style="margin:0 0 8px">' + t('notifIntroServer') + '</p>') + serverNotifBody(perm, sub) + '</div>';
     html += '<div class="row" style="padding:6px 0"><span>' + t('status') + '</span>' +
       (perm === 'granted' && sub ? '<span class="badge ok">' + t('stActive') + '</span>' : perm === 'denied' ? '<span class="badge">' + t('stBlocked') + '</span>' : '<span class="badge">' + t('stOff') + '</span>') + '</div>';
     if (perm === 'denied') {
@@ -480,14 +481,70 @@
         }).then(function (sub) {
           state.meta.pushSub = JSON.stringify(sub);
           save(); render();
-          toast(t('notifOn'));
           if ('periodicSync' in reg) reg.periodicSync.register('daily-summary', { minInterval: 12 * 3600 * 1000 }).catch(function () {});
-          sendTest();
+          if (!CFG.pushServer) { toast(t('notifOn')); sendTest(); return; }
+          return pushSync(true).then(function () { render(); toast(t('notifOn')); serverTest(); })
+            .catch(function (e) { render(); toast(t('notifServerErr', { x: e.message })); });
         });
       });
     }).catch(function (e) { toast(t('error', { x: e.message })); });
   }
+  function serverNotifBody(perm, sub) {
+    var s = S(), on = perm === 'granted' && sub, h = '';
+    h += '<div class="row" style="padding:6px 0"><span>' + t('status') + '</span>' +
+      (on && state.meta.pushReg ? '<span class="badge ok">' + t('stActive') + '</span>' : perm === 'denied' ? '<span class="badge">' + t('stBlocked') + '</span>' : '<span class="badge">' + t('stOff') + '</span>') + '</div>';
+    if (perm === 'denied') return h + '<p>' + t('notifDenied') + '</p>';
+    if (!on) return h + '<button class="btn primary block" data-act="notif-enable">' + t('notifEnable') + '</button>';
+    h += '<label class="row" style="padding:8px 0"><span>' + t('dailySummaries') + '</span><input type="checkbox" data-set="notifyDaily"' + (s.notifyDaily !== false ? ' checked' : '') + '></label>';
+    if (s.notifyDaily !== false) {
+      h += '<div class="inline" style="justify-content:space-between;margin-bottom:10px">' + ['morning', 'noon', 'evening'].map(function (k) {
+        return '<label class="small muted" style="display:flex;flex-direction:column;gap:4px">' + t('t' + k.charAt(0).toUpperCase() + k.slice(1)) +
+          '<input type="time" data-set="notify_' + k + '" value="' + (s['notify_' + k] || '') + '"></label>';
+      }).join('') + '</div>';
+    }
+    if (!state.meta.pushReg) h += '<button class="btn primary block" data-act="notif-enable">' + t('notifRetry') + '</button>';
+    else h += '<button class="btn block" data-act="notif-test">' + t('notifTest') + '</button>';
+    return h;
+  }
+  /* register this phone with the reminder server (only when something changed, or weekly) */
+  var pushSyncTimer = null;
+  function pushSync(force) {
+    if (!CFG.pushServer || N.isNative || !pushSupported() || Notification.permission !== 'granted') return Promise.resolve(false);
+    return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+      if (!sub) return false;
+      var s = S(), daily = s.notifyDaily !== false;
+      var payload = {
+        subscription: sub.toJSON(),
+        tz: (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC',
+        times: { morning: daily ? s.notify_morning || '08:00' : null, noon: daily ? s.notify_noon || '13:00' : null, evening: daily ? s.notify_evening || '21:00' : null },
+        lang: s.lang
+      };
+      var sig = JSON.stringify([CFG.pushServer, payload]);
+      var fresh = state.meta.pushReg && state.meta.pushReg.sig === sig && Date.now() - state.meta.pushReg.at < 7 * 864e5;
+      if (fresh && !force) return true;
+      return fetch(CFG.pushServer.replace(/\/$/, '') + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+        .then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          state.meta.pushSub = JSON.stringify(sub);
+          state.meta.pushReg = { sig: sig, at: Date.now() };
+          C.saveState(state);
+          return true;
+        });
+    });
+  }
+  function schedulePushSync() {
+    clearTimeout(pushSyncTimer);
+    pushSyncTimer = setTimeout(function () { pushSync().catch(function () {}); }, 1500);
+  }
+  function serverTest() {
+    var sub = JSON.parse(state.meta.pushSub || '{}'), h = hour();
+    return fetch(CFG.pushServer.replace(/\/$/, '') + '/test', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: sub.endpoint, kind: h < 11 ? 'morning' : h < 18 ? 'noon' : 'evening' }) })
+      .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); toast(t('notifTestSent')); })
+      .catch(function (e) { toast(t('notifServerErr', { x: e.message })); });
+  }
   function sendTest() {
+    if (CFG.pushServer && !N.isNative && state.meta.pushReg) return serverTest();
     navigator.serviceWorker.ready.then(function (reg) {
       var h = hour(), kind = h < 11 ? 'morning' : h < 18 ? 'noon' : 'evening';
       var m = C.summary(state, kind);
@@ -1235,6 +1292,7 @@
     render();
     N.reschedule(state);
     if (N.isNative) refreshNativePerm();
+    pushSync().catch(function () {});
     if (params.get('plan') === '1' && state.meta.lastPlanDate !== C.today()) startPlan(false);
     else if (params.get('add') === '1') openQuickAdd();
     if (params.toString()) history.replaceState(null, '', location.pathname);

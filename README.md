@@ -43,6 +43,12 @@ npm run ios
 
 بعد از هر تغییر در کد: `git pull` و بعد `npm run ios`.
 
+## سرور یادآور (نوتیفیکیشن آیفون برای همه)
+
+`push-server/` یه Cloudflare Worker رایگانه: هر گوشی که توی اپ اعلان‌ها رو روشن کنه خودش اینجا ثبت می‌شه و هر ۱۵ دقیقه، به هر کس که ساعت یادآورش (به وقت محلی خودش) رسیده یه اعلان فرستاده می‌شه. هیچ اطلاعاتی از کارها به سرور نمی‌ره.
+
+راه‌اندازی یک‌باره: secrets به اسم `CLOUDFLARE_API_TOKEN` (قالب «Edit Cloudflare Workers») و `CLOUDFLARE_ACCOUNT_ID` رو کنار `VAPID_PRIVATE_KEY` بذار و workflow «Reminder server (Cloudflare)» رو اجرا کن. آدرس سرور خودکار توی `js/config.js` ثبت می‌شه.
+
 ## اجرا
 فایل‌ها کاملاً استاتیک‌اند و روی GitHub Pages اجرا می‌شوند (Settings ← Pages ← Branch: `main` / root).
 

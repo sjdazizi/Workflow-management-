@@ -1,0 +1,95 @@
+name: Reminder server (Cloudflare)
+
+# Deploys push-server/ to Cloudflare Workers and points the app at it.
+# Needs repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, VAPID_PRIVATE_KEY.
+on:
+  push:
+    branches: [main]
+    paths: ['push-server/**', '.github/workflows/push-server.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: push-server
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check secrets
+        id: check
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$VAPID_PRIVATE_KEY" ]; then
+            echo "::notice::Add CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID and VAPID_PRIVATE_KEY secrets to deploy the reminder server."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v5
+        if: steps.check.outputs.ready == 'true'
+        with:
+          node-version: 24
+
+      - name: Storage (KV namespace)
+        if: steps.check.outputs.ready == 'true'
+        working-directory: push-server
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/storage/kv/namespaces"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          id=$(curl -sf -H "$auth" "$api?per_page=100" | jq -r '.result[] | select(.title=="task-management-subs") | .id' | head -1)
+          if [ -z "$id" ]; then
+            id=$(curl -sf -H "$auth" -H "Content-Type: application/json" -X POST "$api" -d '{"title":"task-management-subs"}' | jq -r '.result.id')
+          fi
+          if [ -z "$id" ] || [ "$id" = "null" ]; then echo "::error::Could not create the KV namespace — check the API token permissions."; exit 1; fi
+          sed -i "s/KV_NAMESPACE_ID/$id/" wrangler.toml
+
+      - name: workers.dev subdomain
+        if: steps.check.outputs.ready == 'true'
+        id: sub
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          sub=$(curl -s -H "$auth" "$api" | jq -r '.result.subdomain // empty')
+          if [ -z "$sub" ]; then
+            want="taskmgmt-$(openssl rand -hex 3)"
+            sub=$(curl -s -H "$auth" -H "Content-Type: application/json" -X PUT "$api" -d "{\"subdomain\":\"$want\"}" | jq -r '.result.subdomain // empty')
+          fi
+          if [ -z "$sub" ]; then echo "::error::No workers.dev subdomain. Open Workers & Pages in the Cloudflare dashboard once, then re-run."; exit 1; fi
+          echo "url=https://task-management-push.$sub.workers.dev" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy worker
+        if: steps.check.outputs.ready == 'true'
+        working-directory: push-server
+        run: |
+          npx -y wrangler@4 deploy
+          printf '%s' "$VAPID_PRIVATE_KEY" | npx -y wrangler@4 secret put VAPID_PRIVATE_KEY
+
+      - name: Check it answers
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          for i in 1 2 3 4 5 6; do
+            curl -sf "${{ steps.sub.outputs.url }}/" && exit 0
+            sleep 10
+          done
+          echo "::error::Worker did not answer at ${{ steps.sub.outputs.url }}"; exit 1
+
+      - name: Point the app at the server
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          url="${{ steps.sub.outputs.url }}"
+          sed -i -E "s#pushServer: '[^']*', // PUSH_SERVER_URL#pushServer: '$url', // PUSH_SERVER_URL#" js/config.js
+          if git diff --quiet; then echo "App already uses $url"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Use reminder server $url"
+          git push

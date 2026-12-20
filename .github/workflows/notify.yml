@@ -29,10 +29,17 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+      # once the Cloudflare reminder server is set up, it sends the reminders instead
+      - name: سرور یادآور فعاله؟
+        id: srv
+        run: |
+          if grep -q "pushServer: 'https" js/config.js; then echo "skip=true" >> "$GITHUB_OUTPUT"; echo "Reminder server is active; nothing to do."; fi
       - name: نصب
+        if: steps.srv.outputs.skip != 'true'
         working-directory: push
         run: npm install --no-audit --no-fund
       - name: تعیین نوع اعلان
+        if: steps.srv.outputs.skip != 'true'
         id: kind
         run: |
           case "${{ github.event.schedule }}" in
@@ -42,6 +49,7 @@ jobs:
             *)             echo "kind=${{ inputs.kind || 'morning' }}" >> "$GITHUB_OUTPUT" ;;
           esac
       - name: ارسال اعلان
+        if: steps.srv.outputs.skip != 'true'
         working-directory: push
         env:
           VAPID_PUBLIC_KEY: BBo4Swpziy3rS_VKS_trL8p5F8ej1GOmF69-jSQqplr8XvJh0r3pQqy1dAow0Jv-7qZKR7SwV6UkUIGrH7rxLFE

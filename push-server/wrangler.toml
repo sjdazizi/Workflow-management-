@@ -1,0 +1,16 @@
+name = "task-management-push"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+VAPID_PUBLIC_KEY = "BBo4Swpziy3rS_VKS_trL8p5F8ej1GOmF69-jSQqplr8XvJh0r3pQqy1dAow0Jv-7qZKR7SwV6UkUIGrH7rxLFE"
+ALLOWED_ORIGINS = "https://sjdazizi.github.io"
+
+# The KV namespace id is filled in by .github/workflows/push-server.yml at deploy time.
+[[kv_namespaces]]
+binding = "SUBS"
+id = "KV_NAMESPACE_ID"
