@@ -629,7 +629,8 @@
   /* ---------- quick add: speak or type, auto-classify ---------- */
   var qa = null, rec = null;
   var SR = N.hasSpeech ? null : (window.SpeechRecognition || window.webkitSpeechRecognition);
-  var canSpeak = !!SR || N.hasSpeech;
+  var canSpeak = !!SR || N.hasSpeech, userStopped = false;
+  var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var ICON_MIC = '<svg viewBox="0 0 24 24" width="30" height="30"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   function openQuickAdd() {
     qa = { text: '', items: null, listening: false, error: null, speechLang: S().lang };
@@ -653,6 +654,7 @@
       h += '<div class="banner"><span>🎙️</span><div>' + t('qaNoSpeech') + '</div></div>';
     }
     if (qa.error) h += '<div class="banner"><span>⚠️</span><div>' + qa.error + '</div></div>';
+    if (qa.speechFailed) h += '<button class="btn primary block" data-act="qa-kbd" style="margin-bottom:12px">⌨️ ' + t('qaKbd') + '</button>';
     h += '<div class="btn-row"><button class="btn" data-act="qa-analyze">✨ ' + t('qaAnalyze') + '</button><button class="btn" data-act="qa-full">' + t('qaFullForm') + '</button></div>';
 
     if (qa.items === null) {
@@ -703,10 +705,12 @@
       });
       return;
     }
-    rec = new SR();
+    var r = rec = new SR();
     rec.lang = qa.speechLang === 'fa' ? 'fa-IR' : 'en-US';
     var android = /Android/i.test(navigator.userAgent);
-    rec.continuous = !android; // Chrome on Android repeats results in continuous mode
+    // Chrome on Android repeats results in continuous mode; iOS aborts continuous sessions
+    rec.continuous = !android && !IOS;
+    userStopped = false;
     rec.interimResults = true;
     var base = qa.text.trim() ? qa.text.trim() + '\n' : '';
     rec.onresult = function (e) {
@@ -719,12 +723,13 @@
       var ta = $('.qa-text'); if (ta) ta.value = qa.text;
     };
     rec.onerror = function (e) {
-      var map = { 'not-allowed': 'micDenied', 'service-not-allowed': 'micService', 'network': 'micNetwork', 'no-speech': 'micNoSpeech', 'language-not-supported': 'micLang' };
-      if (qa) qa.error = t(map[e.error] || 'error', { x: e.error });
+      if (e.error === 'aborted' && userStopped) return;
+      var map = { 'not-allowed': 'micDenied', 'service-not-allowed': 'micService', 'network': 'micNetwork', 'no-speech': 'micNoSpeech', 'language-not-supported': 'micLang', 'aborted': 'micAborted' };
+      if (qa) { qa.error = t(map[e.error] || 'error', { x: e.error }); qa.speechFailed = true; }
       if (window.console) console.warn('speech error', e.error);
     };
     rec.onend = function () {
-      rec = null;
+      if (rec === r) rec = null;
       if (!qa) return;
       qa.listening = false;
       if (qa.text.trim()) analyze();
@@ -733,7 +738,7 @@
     try { rec.start(); qa.listening = true; } catch (err) { qa.error = t('error', { x: err.message }); }
     sheet.refresh();
   }
-  function stopListening() { if (N.hasSpeech && qa && qa.listening) N.stopListening(); if (rec) { try { rec.stop(); } catch (e) { /* already stopped */ } } }
+  function stopListening() { userStopped = true; if (N.hasSpeech && qa && qa.listening) N.stopListening(); if (rec) { try { rec.stop(); } catch (e) { /* already stopped */ } } }
   function addParsed() {
     var n = 0;
     qa.items.forEach(function (it) {
@@ -941,6 +946,7 @@
     'add': function (id, arg) { if (arg) openEditor(null, { _q: +arg }); else openQuickAdd(); },
     'qa-mic': function () { if (qa.listening) stopListening(); else startListening(); },
     'qa-slang': function (id, arg) { qa.speechLang = arg; stopListening(); sheet.refresh(); },
+    'qa-kbd': function () { var ta = $('.qa-text'); if (ta) { ta.focus(); toast(t('qaKbdHint')); } },
     'qa-analyze': function () { stopListening(); analyze(); sheet.refresh(); },
     'qa-full': function () { var txt = qa.text.trim(); stopListening(); qa = null; openEditor(null, txt ? { title: txt } : null); },
     'qa-del': function (id, arg) { qa.items.splice(+arg, 1); sheet.refresh(); },
