@@ -1,4 +1,4 @@
-# Olaviat · اولویت
+# Task Management · تاسک منیجمنت
 
 Installable web app (PWA) for daily, weekly and monthly tasks with the Eisenhower matrix — **English & Persian**, **Gregorian & Jalali calendars**.
 
@@ -20,7 +20,7 @@ Installable web app (PWA) for daily, weekly and monthly tasks with the Eisenhowe
 
 ## اپ اندروید (APK)
 
-آخرین نسخه: [olaviat.apk](https://github.com/sjdazizi/Workflow-management-/releases/latest/download/olaviat.apk). روی گوشی اندروید دانلود و باز کنید و اجازه‌ی نصب از این منبع رو بدید.
+آخرین نسخه: [task-management.apk](https://github.com/sjdazizi/Workflow-management-/releases/latest/download/task-management.apk). روی گوشی اندروید دانلود و باز کنید و اجازه‌ی نصب از این منبع رو بدید.
 
 - هر push روی `main` که اپ رو تغییر بده، از طریق `.github/workflows/android.yml` یه APK تازه می‌سازه و تو Releases منتشر می‌کنه.
 - یادآورها روی خود گوشی زمان‌بندی می‌شن (بدون سرور)، و تشخیص گفتار هم مال خود گوشیه.

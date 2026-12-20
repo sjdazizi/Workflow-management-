@@ -4,5 +4,5 @@ self.APP_CONFIG = {
   // notification times shown in settings (the real schedule is in .github/workflows/notify.yml)
   schedule: { morning: '8:00', noon: '13:00', evening: '21:00' },
   // latest Android build (GitHub Releases)
-  androidApk: 'https://github.com/sjdazizi/Workflow-management-/releases/latest/download/olaviat.apk'
+  androidApk: 'https://github.com/sjdazizi/Workflow-management-/releases/latest/download/task-management.apk'
 };

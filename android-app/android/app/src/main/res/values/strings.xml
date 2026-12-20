@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Olaviat</string>
-    <string name="title_activity_main">Olaviat</string>
+    <string name="app_name">Task Management</string>
+    <string name="title_activity_main">Task Management</string>
     <string name="package_name">app.olaviat.tasks</string>
     <string name="custom_url_scheme">app.olaviat.tasks</string>
 </resources>

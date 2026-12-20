@@ -3,7 +3,7 @@
   'use strict';
   var D = {
     fa: {
-      appName: 'اولویت',
+      appName: 'تاسک منیجمنت',
       // Android app
       nativeNotifIntro: 'یادآورها مستقیم روی همین گوشی زمان‌بندی می‌شن (بدون اینترنت و سرور): خلاصه‌ی صبح، ظهر و شب، و یادآور سر ساعت برای هر کاری که ساعت داره.',
       nativeEnable: '🔔 اجازه‌ی اعلان بده', exactDenied: 'برای اینکه یادآورها دقیقاً سر ساعت بیان، اجازه‌ی «آلارم و یادآور» رو بده.', exactOpen: 'باز کردن تنظیمات',
@@ -159,7 +159,7 @@
     },
 
     en: {
-      appName: 'Olaviat',
+      appName: 'Task Management',
       nativeNotifIntro: 'Reminders are scheduled right on this phone (no internet or server needed): morning, midday and evening summaries, plus an on-time reminder for every task that has a time.',
       nativeEnable: '🔔 Allow notifications', exactDenied: 'To get reminders exactly on time, allow “Alarms & reminders” for this app.', exactOpen: 'Open settings',
       dailySummaries: 'Daily summaries', taskReminders: 'On-time task reminders', tMorning: 'Morning', tNoon: 'Midday', tEvening: 'Evening',

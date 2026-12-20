@@ -1,6 +1,6 @@
 {
-  "name": "Olaviat · اولویت",
-  "short_name": "Olaviat",
+  "name": "Task Management · تاسک منیجمنت",
+  "short_name": "Task Management",
   "description": "Daily, weekly and monthly tasks with the Eisenhower matrix · مدیریت کارها با ماتریس آیزنهاور",
   "dir": "auto",
   "start_url": "./",

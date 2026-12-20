@@ -1,4 +1,4 @@
-/* Olaviat — task management with the Eisenhower matrix */
+/* Task Management — task management with the Eisenhower matrix */
 (function () {
   'use strict';
   var C = self.Core, L = self.I18N, CFG = self.APP_CONFIG || {}, N = self.Native;
@@ -976,7 +976,7 @@
     download('task.ics', Ls.join('\r\n'), 'text/calendar');
   }
   function exportData() {
-    download('olaviat-backup-' + C.today() + '.json', JSON.stringify(state, null, 1), 'application/json');
+    download('task-management-backup-' + C.today() + '.json', JSON.stringify(state, null, 1), 'application/json');
   }
   function importData() {
     var inp = document.createElement('input');

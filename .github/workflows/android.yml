@@ -70,12 +70,12 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/olaviat.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/task-management.apk"
 
       - uses: actions/upload-artifact@v5
         with:
-          name: olaviat-apk
-          path: olaviat.apk
+          name: task-management-apk
+          path: task-management.apk
 
       - name: Publish release
         env:
@@ -83,7 +83,7 @@ jobs:
         working-directory: .
         run: |
           tag="android-v1.0.${{ github.run_number }}"
-          gh release create "$tag" olaviat.apk \
-            --title "Olaviat Android 1.0.${{ github.run_number }}" \
-            --notes "Install: download olaviat.apk on your Android phone and open it (allow installing from this source)." \
+          gh release create "$tag" task-management.apk \
+            --title "Task Management Android 1.0.${{ github.run_number }}" \
+            --notes "Install: download task-management.apk on your Android phone and open it (allow installing from this source)." \
             --latest
