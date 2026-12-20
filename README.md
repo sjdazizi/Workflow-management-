@@ -1,4 +1,4 @@
-# Task Management · تاسک منیجمنت
+# Task Management
 
 Installable web app (PWA) for daily, weekly and monthly tasks with the Eisenhower matrix — **English & Persian**, **Gregorian & Jalali calendars**.
 
